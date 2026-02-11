@@ -12,14 +12,27 @@ app.use(express.static('public'));
 app.use('/css', express.static('css'));
 app.use('/js', express.static('js'));
 
-const DATA_FILE = path.join(__dirname, 'data', 'plans.json');
+// 在 FaaS 环境中使用 /tmp 目录（可写），本地开发使用 data 目录
+const isFaaS = process.env.FAAS_ENV || process.env.NODE_ENV === 'production';
+const DATA_DIR = isFaaS ? '/tmp/data' : path.join(__dirname, 'data');
+const DATA_FILE = path.join(DATA_DIR, 'plans.json');
+
+console.log(`数据目录: ${DATA_DIR}`);
+console.log(`FaaS 环境: ${isFaaS ? '是' : '否'}`);
 
 // 确保数据目录和文件存在
-if (!fs.existsSync(path.join(__dirname, 'data'))) {
-    fs.mkdirSync(path.join(__dirname, 'data'));
-}
-if (!fs.existsSync(DATA_FILE)) {
-    fs.writeFileSync(DATA_FILE, JSON.stringify({ plans: [] }));
+try {
+    if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+        console.log(`已创建数据目录: ${DATA_DIR}`);
+    }
+    if (!fs.existsSync(DATA_FILE)) {
+        fs.writeFileSync(DATA_FILE, JSON.stringify({ plans: [] }));
+        console.log(`已创建数据文件: ${DATA_FILE}`);
+    }
+} catch (error) {
+    console.error('初始化数据目录失败:', error);
+    // 继续运行，使用内存存储
 }
 
 // 读取数据
