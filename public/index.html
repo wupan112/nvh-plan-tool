@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NVH计划管理工具</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔧 NVH计划管理与可视化工具</h1>
+            <div class="header-actions">
+                <div class="status-indicator">
+                    <span class="status-dot" id="connectionStatus"></span>
+                    <span id="connectionText">连接中...</span>
+                </div>
+                <button class="btn btn-primary" onclick="showNewPlanModal()">+ 新建计划</button>
+                <button class="btn btn-secondary" onclick="exportData()">📥 导出JSON</button>
+                <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()">📤 导入</button>
+                <button class="btn btn-secondary" onclick="printCurrentView()">🖨️ 打印</button>
+                <button class="btn btn-secondary" onclick="shareCurrentView()">🔗 分享</button>
+                <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
+            </div>
+        </header>
+
+        <div class="toolbar">
+            <div class="view-info">
+                <h2 style="margin: 0; font-size: 16px; color: #2c3e50;">📊 甘特图视图</h2>
+            </div>
+            <div class="filter-controls">
+                <button class="btn btn-secondary btn-sm" onclick="showPlanSelector()">📋 选择计划</button>
+                <input type="text" id="searchBox" placeholder="搜索计划..." oninput="applyFilters()">
+            </div>
+        </div>
+
+        <main>
+            <div id="ganttView" class="view-content active">
+                <div id="ganttChart" class="gantt-container"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- 新建/编辑计划模态框 -->
+    <div id="planModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closePlanModal()">&times;</span>
+            <h2 id="modalTitle">新建计划</h2>
+            <form id="planForm" onsubmit="savePlan(event)">
+                <input type="hidden" id="planId">
+
+                <div class="form-group">
+                    <label>计划名称 *</label>
+                    <input type="text" id="planName" required>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>开始日期 *</label>
+                        <input type="date" id="startDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label>结束日期 *</label>
+                        <input type="date" id="endDate" required>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>负责人</label>
+                        <input type="text" id="owner">
+                    </div>
+                    <div class="form-group">
+                        <label>进度 (%)</label>
+                        <input type="number" id="progress" min="0" max="100" value="0">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>状态</label>
+                    <select id="status">
+                        <option value="planned">计划中</option>
+                        <option value="in-progress">进行中</option>
+                        <option value="completed">已完成</option>
+                        <option value="delayed">延期</option>
+                        <option value="on-hold">暂停</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>描述</label>
+                    <textarea id="description" rows="3"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>主要里程碑</label>
+                    <p style="font-size: 12px; color: #666; margin: 5px 0 10px 0;">为计划添加关键里程碑节点，需指定名称和日期</p>
+                    <div id="milestones"></div>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="addMilestone()">+ 添加里程碑</button>
+                </div>
+
+                <div class="form-group">
+                    <label>专业子计划</label>
+                    <div id="subPlansPreview"></div>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="manageSubPlans()">+ 管理子计划</button>
+                </div>
+
+                <div class="form-group">
+                    <label>依赖项（输入计划ID，多个用逗号分隔）</label>
+                    <input type="text" id="dependencies" placeholder="例如: plan-id-1, plan-id-2">
+                </div>
+
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closePlanModal()">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 子计划管理模态框 -->
+    <div id="subPlanModal" class="modal">
+        <div class="modal-content" style="max-width: 900px;">
+            <span class="close" onclick="closeSubPlanModal()">&times;</span>
+            <h2>管理专业子计划</h2>
+            <p style="color: #666; margin-bottom: 20px;">为主计划添加各专业的子计划，每个子计划可以有自己的里程碑</p>
+
+            <div style="margin-bottom: 20px;">
+                <button type="button" class="btn btn-primary" onclick="showNewSubPlanForm()">+ 添加子计划</button>
+            </div>
+
+            <div id="newSubPlanForm" style="display: none; background: #f8f9fa; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+                <h3 style="margin-bottom: 15px;">新建子计划</h3>
+                <div class="form-group">
+                    <label>专业名称 *</label>
+                    <input type="text" id="subPlanName" placeholder="例如：结构NVH、动力总成NVH、空调NVH" required>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>开始日期 *</label>
+                        <input type="date" id="subStartDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label>结束日期 *</label>
+                        <input type="date" id="subEndDate" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>负责人</label>
+                        <input type="text" id="subOwner">
+                    </div>
+                    <div class="form-group">
+                        <label>进度 (%)</label>
+                        <input type="number" id="subProgress" min="0" max="100" value="0">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>状态</label>
+                    <select id="subStatus">
+                        <option value="planned">计划中</option>
+                        <option value="in-progress">进行中</option>
+                        <option value="completed">已完成</option>
+                        <option value="delayed">延期</option>
+                        <option value="on-hold">暂停</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>专业里程碑</label>
+                    <p style="font-size: 12px; color: #666; margin: 5px 0 10px 0;">为子计划添加专业里程碑，需指定名称和日期</p>
+                    <div id="subMilestones"></div>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="addSubMilestone()">+ 添加里程碑</button>
+                </div>
+                <div style="margin-top: 15px;">
+                    <button type="button" class="btn btn-secondary" onclick="cancelSubPlanForm()">取消</button>
+                    <button type="button" class="btn btn-primary" onclick="saveSubPlan()">保存子计划</button>
+                </div>
+            </div>
+
+            <div id="subPlansList"></div>
+
+            <div style="margin-top: 20px; text-align: right;">
+                <button type="button" class="btn btn-secondary" onclick="closeSubPlanModal()">完成</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 计划选择器模态框 -->
+    <div id="planSelectorModal" class="modal">
+        <div class="modal-content" style="max-width: 600px;">
+            <span class="close" onclick="closePlanSelector()">&times;</span>
+            <h2>选择要显示的计划</h2>
+            <p style="color: #666; margin-bottom: 20px;">勾选您想要在甘特图中显示的计划</p>
+
+            <div style="margin-bottom: 20px; display: flex; gap: 10px;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllPlans()">全选</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="deselectAllPlans()">全不选</button>
+            </div>
+
+            <div id="planSelectorList" style="max-height: 400px; overflow-y: auto; border: 1px solid #ddd; border-radius: 6px; padding: 15px;">
+                <!-- 计划列表将动态生成 -->
+            </div>
+
+            <div style="margin-top: 20px; text-align: right;">
+                <button type="button" class="btn btn-primary" onclick="applyPlanSelection()">应用</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/app.js"></script>
+    <script src="/js/gantt.js"></script>
+    <script src="/js/subplans.js"></script>
+</body>
+</html>
